@@ -91,7 +91,6 @@ describe('ELMP Classroom shell 3 (P5-4.01 · F-130; P4 F-115; P3 F-98, F-100)', 
   it('links the Classroom pages and signs out through the LMS', () => {
     expect(classroomLinks()).toMatchObject({
       home: '/learner-dashboard/',
-      courses: '/learner-dashboard/courses',
       grades: '/learner-dashboard/grades',
       progress: '/learner-dashboard/progress',
       certificates: '/learner-dashboard/certificates',
@@ -99,8 +98,9 @@ describe('ELMP Classroom shell 3 (P5-4.01 · F-130; P4 F-115; P3 F-98, F-100)', 
       account: 'http://portal.local.openedx.io/profile',
       signOut: 'http://local.openedx.io/logout',
     });
-    expect(['/', '/courses', '/grades', '/progress/', '/certificates', '/hours/'].map(currentTab))
-      .toEqual(['home', 'courses', 'grades', 'progress', 'certificates', 'hours']);
+    expect(classroomLinks().courses).toBeUndefined(); // no Courses page (owner 2026-12-01)
+    expect(['/', '/grades', '/progress/', '/certificates', '/hours/'].map(currentTab))
+      .toEqual(['home', 'grades', 'progress', 'certificates', 'hours']);
   });
 
   it('shows the person and unread count from the Portal, page title in the top bar', async () => {
@@ -108,23 +108,23 @@ describe('ELMP Classroom shell 3 (P5-4.01 · F-130; P4 F-115; P3 F-98, F-100)', 
     expect(await screen.findByRole('button', { name: 'Account menu for Nok Srisuk' })).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Messages, 4 unread' })).toBeInTheDocument();
     expect(within(menu()).getByRole('link', { name: 'My Learning' })).toHaveAttribute('aria-current', 'page');
-    expect(within(menu()).getByRole('link', { name: 'Courses' })).toHaveAttribute('href', '/learner-dashboard/courses');
+    expect(within(menu()).queryByRole('link', { name: 'Courses' })).toBeNull();
     expect(within(menu()).getByRole('link', { name: 'Grades' })).toHaveAttribute('href', '/learner-dashboard/grades');
     expect(within(menu()).getByRole('link', { name: 'Progress' })).toHaveAttribute('href', '/learner-dashboard/progress');
     expect(screen.getByRole('heading', { level: 1, name: 'My Learning' })).toBeInTheDocument();
     expect(screen.getByText('page')).toBeInTheDocument();
   });
 
-  it('Explore = categories of my courses, search suggests my courses and opens the Courses page', async () => {
+  it('Explore = categories of my courses, search suggests my courses and opens My Learning', async () => {
     renderHeader();
     await userEvent.click(await screen.findByRole('button', { name: /Explore/ }));
-    expect(screen.getByRole('link', { name: 'Patient safety' })).toHaveAttribute('href', '/learner-dashboard/courses?category=safety');
-    expect(screen.getByRole('link', { name: 'All courses' })).toHaveAttribute('href', '/learner-dashboard/courses');
+    expect(screen.getByRole('link', { name: 'Patient safety' })).toHaveAttribute('href', '/learner-dashboard/?category=safety');
+    expect(screen.getByRole('link', { name: 'All courses' })).toHaveAttribute('href', '/learner-dashboard/');
     const box = screen.getByRole('combobox', { name: 'Search courses and help' });
     await userEvent.type(box, 'regul');
     expect(screen.getByRole('link', { name: 'Hospital Regulations' })).toBeInTheDocument();
     await userEvent.type(box, '{Enter}');
-    expect(screen.getByTestId('where')).toHaveTextContent('/courses?q=regul');
+    expect(screen.getByTestId('where')).toHaveTextContent('/?q=regul');
   });
 
   it('Plan 5 P5-9: shows HR\'s banner (CA-14) with its link; none when the Portal sends null', async () => {
@@ -158,7 +158,7 @@ describe('ELMP Classroom shell 3 (P5-4.01 · F-130; P4 F-115; P3 F-98, F-100)', 
     renderHeader();
     await screen.findByText('page');
     await userEvent.click(await screen.findByRole('button', { name: /Explore/ }));
-    expect(await screen.findByRole('link', { name: 'Emergency' })).toHaveAttribute('href', '/learner-dashboard/courses?category=emergency');
+    expect(await screen.findByRole('link', { name: 'Emergency' })).toHaveAttribute('href', '/learner-dashboard/?category=emergency');
     expect(mockClient.catalogue).toHaveBeenCalledWith({ perPage: 50 }, undefined);
   });
 

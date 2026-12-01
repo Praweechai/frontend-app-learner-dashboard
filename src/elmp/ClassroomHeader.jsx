@@ -8,7 +8,6 @@ const BASE = '/learner-dashboard';
 
 export const classroomLinks = (config = getConfig()) => ({
   home: `${BASE}/`,
-  courses: `${BASE}/courses`,
   grades: `${BASE}/grades`,
   progress: `${BASE}/progress`,
   certificates: `${BASE}/certificates`,
@@ -21,7 +20,6 @@ export const classroomLinks = (config = getConfig()) => ({
 });
 
 export const currentTab = (pathname = '/') => {
-  if (/\/courses\/?$/.test(pathname)) { return 'courses'; }
   if (/\/grades\/?$/.test(pathname)) { return 'grades'; }
   if (/\/progress\/?$/.test(pathname)) { return 'progress'; }
   if (/\/certificates\/?$/.test(pathname)) { return 'certificates'; }

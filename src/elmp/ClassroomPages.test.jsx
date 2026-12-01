@@ -9,7 +9,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 import ClassroomPages from './ClassroomPages';
 import {
-  courseResumeUrl, unitUrl, viewStatus, withCatalogueLinks, withLinks,
+  courseResumeUrl, viewStatus, withCatalogueLinks, withLinks,
 } from './useDashboard';
 import { targetPath } from './useMessages';
 import { toRoute } from './RouterLink';
@@ -19,7 +19,7 @@ const mockClient = {
   dashboard: jest.fn(),
   certificates: jest.fn(),
   hours: jest.fn(),
-  certificateLink: jest.fn(),
+  certificatePdf: jest.fn(),
   unreadCount: jest.fn(),
   notifications: jest.fn(),
   markRead: jest.fn(),
@@ -107,14 +107,6 @@ const renderAt = (path) => render(
 );
 
 describe('ELMP Classroom pages (P5-4.01: S-100…S-104; P3 CE hours)', () => {
-  const assign = jest.fn();
-  const realLocation = window.location;
-  beforeAll(() => {
-    delete window.location;
-    window.location = { ...realLocation, assign };
-  });
-  afterAll(() => { window.location = realLocation; });
-
   beforeEach(() => {
     jest.clearAllMocks();
     window.localStorage.clear();
@@ -123,7 +115,9 @@ describe('ELMP Classroom pages (P5-4.01: S-100…S-104; P3 CE hours)', () => {
     mockClient.dashboard.mockResolvedValue(dashboard);
     mockClient.certificates.mockResolvedValue(certificates);
     mockClient.hours.mockImplementation((year) => Promise.resolve(hours(year || 2026)));
-    mockClient.certificateLink.mockResolvedValue({ data: { url: 'http://portal.local.openedx.io/classroom/certificates/x.pdf?signature=s' } });
+    mockClient.certificatePdf.mockResolvedValue(new Blob(['%PDF']));
+    URL.createObjectURL = jest.fn(() => 'blob:cert');
+    URL.revokeObjectURL = jest.fn();
     mockClient.unreadCount.mockResolvedValue({ data: { unread: 0 } });
     mockClient.notifications.mockResolvedValue({ data: [], meta: {} });
   });
@@ -136,9 +130,9 @@ describe('ELMP Classroom pages (P5-4.01: S-100…S-104; P3 CE hours)', () => {
     expect(screen.getByRole('link', { name: 'Infection Control' })).toHaveAttribute('href', `${LEARN}/course/${INF}`);
     // resume hero = the overdue course, straight into the player
     expect(screen.getAllByRole('link').find((a) => a.classList.contains('cls3-resume'))).toHaveAttribute('href', `${LEARN}/course/${PSB}`);
-    expect(screen.getAllByRole('link').some((a) => a.getAttribute('href') === `${LEARN}/course/${PSB}/${dashboard.data.next_quizzes[0].block_id}`))
-      .toBe(true);
-    expect(screen.getByRole('heading', { name: 'Learning streak' })).toBeInTheDocument(); // no learning_time yet
+    ['Learning streak', 'Next quizzes', 'Latest achievements'].forEach((name) => {
+      expect(screen.queryByRole('heading', { name })).toBeNull(); // removed (owner 2026-12-01)
+    });
     expect(mockClient.dashboard).toHaveBeenCalled();
     expect(mockClient.compliance).not.toHaveBeenCalled(); // features.compliance off until V-6
   });
@@ -165,11 +159,9 @@ describe('ELMP Classroom pages (P5-4.01: S-100…S-104; P3 CE hours)', () => {
         }],
       },
     });
-    const { unmount } = renderAt('/');
-    expect(await screen.findByRole('region', { name: 'My licence' })).toBeInTheDocument();
-    unmount();
     const progress = renderAt('/progress');
-    expect(await screen.findByRole('region', { name: 'Everyone' })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'My licence' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Training calendar' })).toHaveTextContent('Patient Safety Basics');
     expect(screen.getByText('1 item needs action')).toBeInTheDocument();
     progress.unmount();
     renderAt('/grades');
@@ -184,9 +176,9 @@ describe('ELMP Classroom pages (P5-4.01: S-100…S-104; P3 CE hours)', () => {
     expect(screen.getByRole('navigation', { name: 'Main menu' })).toBeInTheDocument();
   });
 
-  it('S-101 Courses: every course, filter by name; ?q= from the top-bar search', async () => {
+  it('old /courses links open My Learning with every course and the search box', async () => {
     renderAt('/courses');
-    expect(screen.getByRole('heading', { level: 1, name: 'Courses' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'My Learning' })).toBeInTheDocument();
     await screen.findByRole('link', { name: 'Fire Safety on the Ward' });
     expect(screen.getAllByRole('article')).toHaveLength(3);
     await userEvent.type(screen.getByRole('searchbox', { name: 'Filter courses by name' }), 'fire');
@@ -194,7 +186,7 @@ describe('ELMP Classroom pages (P5-4.01: S-100…S-104; P3 CE hours)', () => {
     expect(screen.getByRole('link', { name: 'Fire Safety on the Ward' })).toHaveAttribute('href', `${LEARN}/course/${FIRE}`);
   });
 
-  it('S-101: opens filtered from the search box and the Explore menu', async () => {
+  it('opens filtered from the search box and the Explore menu', async () => {
     renderAt('/courses?q=patient');
     await screen.findByRole('link', { name: 'Patient Safety Basics' });
     expect(screen.getAllByRole('article')).toHaveLength(1);
@@ -211,31 +203,41 @@ describe('ELMP Classroom pages (P5-4.01: S-100…S-104; P3 CE hours)', () => {
     mergeConfig({ ELMP_QUIZ_PASS_PERCENT: undefined });
   });
 
-  it('S-103 Progress: "Am I up to date?" from CA-11 required courses before CA-17', async () => {
+  it('S-103 Progress: ring, next step and road from CA-11 before CA-17', async () => {
     renderAt('/progress');
     expect(screen.getByRole('heading', { level: 1, name: 'Progress' })).toBeInTheDocument();
     const req = await screen.findByRole('region', { name: 'Required training' });
-    expect(within(req).getAllByRole('listitem')).toHaveLength(2);
-    expect(within(req).getByRole('link', { name: 'Continue: Patient Safety Basics' })).toHaveAttribute('href', `${LEARN}/course/${PSB}`);
+    expect(within(req).getByRole('img', { name: 'In progress: 1, Overdue: 1' })).toBeInTheDocument();
+    expect(within(req).getByRole('link', { name: 'Continue' })).toHaveAttribute('href', `${LEARN}/course/${PSB}`);
+    expect(screen.getByRole('list', { name: 'Infection Control' })).toBeInTheDocument();
   });
 
-  it('S-104 Certificates: View dialog, verify link, locked cards; download through a signed link (F-96 BR-1)', async () => {
+  it('S-104 Certificates: View shows the same PDF that Download saves; locked cards', async () => {
     mergeConfig({ ELMP_PORTAL_HOME_URL: 'http://portal.local.openedx.io' });
+    const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     renderAt('/certificates');
     await userEvent.click(await screen.findByRole('button', { name: 'View: Records & PDPA 2026' }));
-    const dialog = screen.getByRole('dialog', { name: 'Certificate: Records & PDPA 2026' });
-    expect(within(dialog).getByText('Nok Srisuk')).toBeInTheDocument();
+    expect(await screen.findByTitle('Certificate: Records & PDPA 2026')).toHaveAttribute('src', expect.stringMatching(/^blob:cert/));
+    expect(mockClient.certificatePdf).toHaveBeenLastCalledWith('ELMP-2026-7KQ4-9XTD', { view: true });
     await userEvent.keyboard('{Escape}');
-    expect(screen.getByRole('link', { name: 'Verify' }))
-      .toHaveAttribute('href', 'http://portal.local.openedx.io/certificates/verify?code=ELMP-2026-7KQ4-9XTD');
     expect(await screen.findAllByText('Complete the course to unlock.')).toHaveLength(3);
     await userEvent.click(screen.getByRole('button', { name: 'Download PDF: Records & PDPA 2026' }));
-    expect(mockClient.certificateLink).toHaveBeenCalledWith('ELMP-2026-7KQ4-9XTD');
-    expect(assign).toHaveBeenCalledWith('http://portal.local.openedx.io/classroom/certificates/x.pdf?signature=s');
+    expect(mockClient.certificatePdf).toHaveBeenLastCalledWith('ELMP-2026-7KQ4-9XTD');
+    await waitFor(() => expect(click).toHaveBeenCalled());
+    expect(screen.queryByRole('link', { name: 'Verify' })).toBeNull(); // the check page is switched off
+    click.mockRestore();
   });
 
-  it('S-104: a failed link shows a toast', async () => {
-    mockClient.certificateLink.mockRejectedValue(new Error('410'));
+  it('S-104: Verify link only while the Portal has the check page (features.verify)', async () => {
+    mergeConfig({ ELMP_PORTAL_HOME_URL: 'http://portal.local.openedx.io' });
+    mockClient.me.mockResolvedValue(me({ verify: true }));
+    renderAt('/certificates');
+    expect(await screen.findByRole('link', { name: 'Verify' }))
+      .toHaveAttribute('href', 'http://portal.local.openedx.io/certificates/verify?code=ELMP-2026-7KQ4-9XTD');
+  });
+
+  it('S-104: a failed download shows a toast', async () => {
+    mockClient.certificatePdf.mockRejectedValue(new Error('410'));
     renderAt('/certificates');
     await userEvent.click(await screen.findByRole('button', { name: 'Download PDF: Records & PDPA 2026' }));
     expect(await screen.findByText('The download could not start. Please try again.')).toBeInTheDocument();
@@ -276,12 +278,9 @@ describe('ELMP data helpers', () => {
     const d = withLinks({
       ...dashboard.data,
       deadlines: [...dashboard.data.deadlines, { ...dashboard.data.deadlines[0], course_key: FIRE, action: 'start' }],
-      next_quizzes: [...dashboard.data.next_quizzes, { course_key: INF, title: 'x' }],
     });
     expect(d.courses.map((c) => c.href)).toEqual([courseResumeUrl(INF), courseResumeUrl(PSB), courseResumeUrl(FIRE)]);
     expect(d.deadlines.map((x) => x.href)).toEqual([courseResumeUrl(PSB), courseResumeUrl(FIRE)]);
-    expect(d.next_quizzes[0].href).toBe(unitUrl(PSB, dashboard.data.next_quizzes[0].block_id));
-    expect(d.next_quizzes[1].href).toBe(courseResumeUrl(INF));
     expect(JSON.stringify(d)).not.toMatch(/\/home"/);
     expect(withLinks(undefined)).toBeUndefined();
     expect([viewStatus('refreshing'), viewStatus('error')]).toEqual(['ready', 'error']);

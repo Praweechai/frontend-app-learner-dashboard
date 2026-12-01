@@ -1,15 +1,13 @@
-// ELMP Classroom pages — Plan 5 (F-130…F-135): S-100 My Learning, S-101 Courses, S-102 Grades, S-103 Progress,
-// S-104 Certificates (+ S-73 CE hours while switched on). Mounted by App in place of the upstream Dashboard;
-// index.jsx routes "/*" here so the nested routes work. Part 1 data: Portal CA-11 dashboard + CA-07 certificates.
-// Part 2 (CA-13…CA-16) adds props only; until then those widgets stay hidden.
-// Learner v2 (kit 2.1, V-2.01): CA-16 grades + CA-17 compliance are fetched only when /me switches them on
-// (features.grades / features.compliance, V-6); CA-11 `learning_time` comes with the dashboard (features.streak).
+// ELMP Classroom pages — S-100 My Learning (every course, owner 2026-12-01: no separate Courses page), S-102 Grades,
+// S-103 Progress, S-104 Certificates (+ S-73 CE hours while switched on). Mounted by App in place of the upstream
+// Dashboard; index.jsx routes "/*" here so the nested routes work. Data: Portal CA-11 dashboard, CA-07 certificates,
+// CA-15 catalogue, CA-16 grades, CA-17 compliance (the last three only when /me switches them on).
 import { useState } from 'react';
 import {
   Navigate, Route, Routes, useLocation, useSearchParams,
 } from 'react-router-dom';
 import {
-  CertificatesView2, CoursesView, GradesView, HoursView, LinkContext, MyLearningView, ProgressView, ToastProvider,
+  CertificatesView2, GradesView, HoursView, LinkContext, MyLearningView, ProgressView, ToastProvider,
   getClassroomIntl, getPortalClient, messages, usePortal, useToast,
 } from '@elmp/classroom-kit';
 import { getConfig } from '@edx/frontend-platform';
@@ -20,65 +18,59 @@ import ClassroomFrame from './ClassroomFrame';
 import RouterLink from './RouterLink';
 import useDashboard, { useCatalogue, useFeatureData } from './useDashboard';
 
-// Signed 5-minute PDF link (F-96 BR-1), then a normal download.
+// One file for View and Download: the Portal's PDF (signed 5-minute link, F-96 BR-1).
+export const loadCertificatePdf = (certificate) => getPortalClient().certificatePdf(certificate.code, { view: true });
+
 export const useCertificateDownload = () => {
   const toast = useToast();
   const { locale } = useIntl();
   return async (certificate) => {
     try {
-      const res = await getPortalClient().certificateLink(certificate.code);
-      window.location.assign(res.data.url);
+      const blob = await getPortalClient().certificatePdf(certificate.code);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${certificate.code}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
     } catch (e) {
       toast(getClassroomIntl(locale).formatMessage(messages.downloadFailed));
     }
   };
 };
 
-const jobLine = (user) => [user.position, user.department].filter(Boolean).join(' · ') || undefined;
 const getCompliance = (client, opts) => client.compliance(opts);
 const getGrades = (client, opts) => client.grades(opts);
-const getAchievements = (client, opts) => client.achievements(opts); // Plan 5 P5-9 (CA-13)
 
+// ?q= comes from the top-bar search, ?category= from the Explore menu; a new query remounts the view.
 export const HomePage = () => {
   const { firstName, features } = useClassroomUser();
   const { dashboard, status, reload } = useDashboard();
-  const compliance = useFeatureData(features.compliance, getCompliance);
-  const achievements = useFeatureData(features.achievements, getAchievements);
   const catalogue = useCatalogue(features.catalogue);
+  const [params] = useSearchParams();
+  const q = params.get('q') || '';
+  const category = params.get('category') || 'all';
   return (
     <MyLearningView
+      key={`${q}|${category}`}
       dashboard={dashboard}
-      compliance={compliance}
-      achievements={achievements}
       catalogue={catalogue}
       status={status}
       firstName={firstName || undefined}
       now={new Date()}
-      features={features}
       onRetry={reload}
+      initialQuery={q}
+      initialCategory={category}
     />
   );
 };
 
-// ?q= comes from the top-bar search, ?category= from the Explore menu; a new query remounts the view.
-export const CoursesPage = () => {
-  const { features } = useClassroomUser();
-  const { dashboard, status, reload } = useDashboard();
-  const catalogue = useCatalogue(features.catalogue); // Plan 5 P5-9: every course the learner may see (CA-15)
-  const [params] = useSearchParams();
+// Old bookmarks and messages to /courses open My Learning with the same search.
+export const CoursesRedirect = () => {
   const { search } = useLocation();
-  return (
-    <CoursesView
-      key={search}
-      dashboard={dashboard}
-      catalogue={catalogue}
-      status={status}
-      now={new Date()}
-      onRetry={reload}
-      initialQuery={params.get('q') || ''}
-      initialCategory={params.get('category') || 'all'}
-    />
-  );
+  return <Navigate to={{ pathname: '/', search }} replace />;
 };
 
 export const GradesPage = () => {
@@ -90,8 +82,9 @@ export const GradesPage = () => {
 };
 
 export const ProgressPage = () => {
-  const { features, user } = useClassroomUser();
+  const { features } = useClassroomUser();
   const { dashboard, status, reload } = useDashboard();
+  const certificates = usePortal((opts) => getPortalClient().certificates(opts));
   const compliance = useFeatureData(features.compliance, getCompliance);
   const grades = useFeatureData(features.grades, getGrades);
   return (
@@ -99,7 +92,8 @@ export const ProgressPage = () => {
       dashboard={dashboard}
       compliance={compliance}
       grades={grades}
-      jobTitle={jobLine(user)}
+      certificates={certificates.data?.data}
+      passMark={Number(getConfig().ELMP_QUIZ_PASS_PERCENT) || 60}
       status={status}
       now={new Date()}
       features={features}
@@ -109,7 +103,7 @@ export const ProgressPage = () => {
 };
 
 export const CertificatesPage = () => {
-  const { user } = useClassroomUser();
+  const { features } = useClassroomUser();
   const { dashboard } = useDashboard();
   const certificates = usePortal((opts) => getPortalClient().certificates(opts));
   const download = useCertificateDownload();
@@ -120,9 +114,8 @@ export const CertificatesPage = () => {
       courses={dashboard?.courses || []}
       status={certificates.status === 'refreshing' ? 'ready' : certificates.status}
       error={certificates.error}
-      learnerName={user.name || undefined}
-      logoUrl={config.LOGO_URL || undefined}
-      verifyUrl={config.ELMP_PORTAL_HOME_URL ? `${config.ELMP_PORTAL_HOME_URL}/certificates/verify` : undefined}
+      loadPdf={loadCertificatePdf}
+      verifyUrl={features.verify && config.ELMP_PORTAL_HOME_URL ? `${config.ELMP_PORTAL_HOME_URL}/certificates/verify` : undefined}
       onDownload={download}
       onRetry={certificates.reload}
     />
@@ -153,7 +146,7 @@ const ClassroomPages = () => (
       <ClassroomFrame>
         <Routes>
           <Route index element={<HomePage />} />
-          <Route path="courses" element={<CoursesPage />} />
+          <Route path="courses" element={<CoursesRedirect />} />
           <Route path="grades" element={<GradesPage />} />
           <Route path="progress" element={<ProgressPage />} />
           <Route path="certificates" element={<CertificatesPage />} />

@@ -19,7 +19,6 @@ import { targetPath, useMessageList, useUnreadCount } from './useMessages';
 
 const TITLES = {
   home: messages.shell3MyLearning,
-  courses: messages.shell3Courses,
   grades: messages.shell3Grades,
   progress: messages.shell3Progress,
   certificates: messages.shell3Certificates,
@@ -28,10 +27,10 @@ const TITLES = {
 
 const catKey = (c) => (typeof c.category === 'object' ? c.category?.key : c.category) || 'general';
 
-// Explore menu = the categories of the learner's courses → Courses page filtered; search = course titles.
-export const exploreItems = (courses, coursesHref, intl) => [
+// Explore menu = the categories of the learner's courses → My Learning filtered; search = course titles.
+export const exploreItems = (courses, homeHref, intl) => [
   ...new Map((courses || []).map((c) => [catKey(c), categoryLabel(c.category || 'general', intl)])).entries(),
-].map(([key, label]) => ({ label, href: `${coursesHref}?category=${encodeURIComponent(key)}` }));
+].map(([key, label]) => ({ label, href: `${homeHref}?category=${encodeURIComponent(key)}` }));
 
 export const searchItems = (courses, locale) => (courses || [])
   .map((c) => ({ label: localized(c.title, locale), href: c.href }));
@@ -62,7 +61,7 @@ const ClassroomFrame = ({ children }) => {
   const catalogue = useCatalogue(features.catalogue);
   const announcement = usePortal(getAnnouncement).data?.data || null;
   const courses = catalogue || dashboard?.courses;
-  const categories = useMemo(() => exploreItems(courses, links.courses, intl), [courses, links.courses, intl]);
+  const categories = useMemo(() => exploreItems(courses, links.home, intl), [courses, links.home, intl]);
   const suggestions = useMemo(() => searchItems(courses, locale), [courses, locale]);
   const helpItems = links.help ? [{ label: intl.formatMessage(messages.shell3Help), href: links.help }] : [];
 
@@ -101,9 +100,9 @@ const ClassroomFrame = ({ children }) => {
         onOpenMessages={openMessages}
         logoUrl={config.LOGO_URL || undefined}
         categories={categories}
-        allCoursesHref={links.courses}
+        allCoursesHref={links.home}
         searchItems={features.search === false ? undefined : suggestions}
-        onSearch={(q) => navigate(q ? `/courses?q=${encodeURIComponent(q)}` : '/courses')}
+        onSearch={(q) => navigate(q ? `/?q=${encodeURIComponent(q)}` : '/')}
         helpItems={helpItems}
         announcement={announcement}
         pageAs="div" /* App.jsx owns <main id="main"> */

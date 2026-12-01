@@ -8,7 +8,6 @@ import { getPortalClient, usePortal } from '@elmp/classroom-kit';
 const learningBase = () => getConfig().LEARNING_BASE_URL || '/learning';
 // Every course link opens the player straight away (NetAcad): last unit, or the first one for a new course.
 export const courseResumeUrl = (courseKey) => `${learningBase()}/course/${courseKey}`;
-export const unitUrl = (courseKey, blockId) => `${learningBase()}/course/${courseKey}/${blockId}`;
 
 export function withLinks(data) {
   if (!data) { return data; }
@@ -16,9 +15,6 @@ export function withLinks(data) {
     ...data,
     courses: (data.courses || []).map((c) => ({ ...c, href: courseResumeUrl(c.course_key) })),
     deadlines: (data.deadlines || []).map((d) => ({ ...d, href: courseResumeUrl(d.course_key) })),
-    next_quizzes: (data.next_quizzes || []).map((q) => ({
-      ...q, href: q.block_id ? unitUrl(q.course_key, q.block_id) : courseResumeUrl(q.course_key),
-    })),
   };
 }
 
