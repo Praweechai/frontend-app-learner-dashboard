@@ -125,11 +125,11 @@ describe('ELMP Classroom pages (P5-4.01: S-100…S-104; P3 CE hours)', () => {
   it('S-100 My Learning: CA-11 dashboard, cards link into the player', async () => {
     renderAt('/');
     expect(screen.getByRole('heading', { level: 1, name: 'My Learning' })).toBeInTheDocument();
-    expect(await screen.findByRole('heading', { name: 'Upcoming deadlines' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Deadlines' })).toBeInTheDocument();
     expect(await screen.findByText('1 course needs your attention')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Infection Control' })).toHaveAttribute('href', `${LEARN}/course/${INF}`);
-    // resume hero = the overdue course, straight into the player
-    expect(screen.getAllByRole('link').find((a) => a.classList.contains('cls3-resume'))).toHaveAttribute('href', `${LEARN}/course/${PSB}`);
+    // Continue row = the overdue course, straight into the player (Plan 11.6)
+    expect(screen.getAllByRole('link').find((a) => a.classList.contains('cls3-cont'))).toHaveAttribute('href', `${LEARN}/course/${PSB}`);
     ['Learning streak', 'Next quizzes', 'Latest achievements'].forEach((name) => {
       expect(screen.queryByRole('heading', { name })).toBeNull(); // removed (owner 2026-12-01)
     });
@@ -161,12 +161,11 @@ describe('ELMP Classroom pages (P5-4.01: S-100…S-104; P3 CE hours)', () => {
     });
     const progress = renderAt('/progress');
     expect(await screen.findByRole('region', { name: 'My licence' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Training calendar' })).toHaveTextContent('Patient Safety Basics');
-    expect(screen.getByText('1 item needs action')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '1 item needs action' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Training calendar' })).toBeNull(); // removed in Plan 11.6
     progress.unmount();
     renderAt('/grades');
-    expect(await screen.findByText('2 Oct 2026')).toBeInTheDocument();
-    expect(screen.getByText('93%')).toBeInTheDocument();
+    expect(await screen.findByText(/93\.00 %/)).toBeInTheDocument();
   });
 
   it('S-100: Portal down → quiet notice, shell still works (NFR-C8)', async () => {
@@ -188,7 +187,7 @@ describe('ELMP Classroom pages (P5-4.01: S-100…S-104; P3 CE hours)', () => {
 
   it('opens filtered from the search box and the Explore menu', async () => {
     renderAt('/courses?q=patient');
-    await screen.findByRole('link', { name: 'Patient Safety Basics' });
+    await screen.findAllByRole('link', { name: 'Patient Safety Basics' });
     expect(screen.getAllByRole('article')).toHaveLength(1);
   });
 
@@ -198,18 +197,18 @@ describe('ELMP Classroom pages (P5-4.01: S-100…S-104; P3 CE hours)', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Grades' })).toBeInTheDocument();
     const inf = await screen.findByRole('link', { name: 'Infection Control' });
     expect(inf).toHaveAttribute('href', `${LEARN}/course/${INF}`);
-    expect(screen.getAllByText('/ 70% to pass')).toHaveLength(1); // only INF101 has a score
+    expect(screen.getByText('Pass mark 70%')).toBeInTheDocument();
     expect(mockClient.grades).not.toHaveBeenCalled();
     mergeConfig({ ELMP_QUIZ_PASS_PERCENT: undefined });
   });
 
-  it('S-103 Progress: ring, next step and road from CA-11 before CA-17', async () => {
+  it('S-103 Progress: summary row, next step and one row per course from CA-11 before CA-17', async () => {
     renderAt('/progress');
     expect(screen.getByRole('heading', { level: 1, name: 'Progress' })).toBeInTheDocument();
-    const req = await screen.findByRole('region', { name: 'Required training' });
-    expect(within(req).getByRole('img', { name: 'In progress: 1, Overdue: 1' })).toBeInTheDocument();
-    expect(within(req).getByRole('link', { name: 'Continue' })).toHaveAttribute('href', `${LEARN}/course/${PSB}`);
-    expect(screen.getByRole('list', { name: 'Infection Control' })).toBeInTheDocument();
+    const sum = await screen.findByRole('region', { name: '1 item needs action' });
+    expect(within(sum).getByRole('img', { name: 'Required training' })).toBeInTheDocument();
+    expect(within(sum).getByRole('link', { name: 'Continue' })).toHaveAttribute('href', `${LEARN}/course/${PSB}`);
+    expect(screen.getByRole('progressbar', { name: 'Infection Control' })).toBeInTheDocument();
   });
 
   it('S-104 Certificates: View shows the same PDF that Download saves; locked cards', async () => {
@@ -228,12 +227,13 @@ describe('ELMP Classroom pages (P5-4.01: S-100…S-104; P3 CE hours)', () => {
     click.mockRestore();
   });
 
-  it('S-104: Verify link only while the Portal has the check page (features.verify)', async () => {
+  it('S-104: no certificate code and no Verify link, even with features.verify (owner 2026-12-07)', async () => {
     mergeConfig({ ELMP_PORTAL_HOME_URL: 'http://portal.local.openedx.io' });
     mockClient.me.mockResolvedValue(me({ verify: true }));
-    renderAt('/certificates');
-    expect(await screen.findByRole('link', { name: 'Verify' }))
-      .toHaveAttribute('href', 'http://portal.local.openedx.io/certificates/verify?code=ELMP-2026-7KQ4-9XTD');
+    const { container } = renderAt('/certificates');
+    await screen.findByRole('button', { name: 'Download PDF: Records & PDPA 2026' });
+    expect(screen.queryByRole('link', { name: 'Verify' })).toBeNull();
+    expect(container.textContent).not.toMatch(/ELMP-2026-7KQ4-9XTD/);
   });
 
   it('S-104: a failed download shows a toast', async () => {
@@ -252,14 +252,14 @@ describe('ELMP Classroom pages (P5-4.01: S-100…S-104; P3 CE hours)', () => {
   it('Plan 4 F-112: CE hours switched off → /hours goes home', async () => {
     mockClient.me.mockResolvedValue(me({ ce_hours: false }));
     renderAt('/hours');
-    expect(await screen.findByRole('heading', { name: 'Upcoming deadlines' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Deadlines' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'My Learning' })).toBeInTheDocument();
     expect(mockClient.hours).not.toHaveBeenCalledWith(2025, undefined);
   });
 
   it('unknown paths go home', async () => {
     renderAt('/nowhere');
-    expect(await screen.findByRole('heading', { name: 'Upcoming deadlines' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Deadlines' })).toBeInTheDocument();
   });
 
   it('never shows the platform name (A3-6)', async () => {
