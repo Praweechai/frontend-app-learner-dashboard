@@ -45,7 +45,7 @@ const ClassroomFrame = ({ children }) => {
   const [params, setParams] = useSearchParams();
   const trigger = useRef(null);
   const {
-    user, unread: initialUnread, username, features,
+    user, unread: initialUnread, username, features, hasPortalWork,
   } = useClassroomUser();
   const { dashboard } = useDashboard();
   const [unread, setUnread] = useUnreadCount(initialUnread);
@@ -57,6 +57,8 @@ const ClassroomFrame = ({ children }) => {
   const links = {
     ...classroomLinks(config),
     hours: features.ce_hours ? classroomLinks(config).hours : undefined, // Plan 4 F-112
+    // plan 24 (owner): HR / heads / instructors go back to their Portal work without signing out
+    portal: hasPortalWork && config.ELMP_PORTAL_HOME_URL ? `${config.ELMP_PORTAL_HOME_URL}/dashboard` : undefined,
   };
   const catalogue = useCatalogue(features.catalogue);
   const announcement = usePortal(getAnnouncement).data?.data || null;
